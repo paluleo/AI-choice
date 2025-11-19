@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Insight Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;600;700&display=swap');
+        body { font-family: 'Pretendard', sans-serif; }
+        
+        .chart-container { position: relative; height: 400px; width: 100%; }
+        
+        /* Table & Scrollbar Styling */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Animations */
+        .agent-row { transition: all 0.3s ease-in-out; }
+        .rotate-180 { transform: rotate(180deg); }
+        
+        .news-item { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .source-link:hover { text-decoration: underline; }
+
+        /* Seamless Stock Ticker Animation */
+        @keyframes ticker {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); } /* Move exactly half since content is duplicated */
+        }
+        .ticker-wrap {
+            overflow: hidden;
+            white-space: nowrap;
+            display: flex; /* Ensure contents align */
+        }
+        .ticker-content {
+            display: flex;
+            /* 속도: 60s (부드럽고 천천히) */
+            animation: ticker 60s linear infinite;
+        }
+        .ticker-wrap:hover .ticker-content {
+            animation-play-state: paused; /* Pause on hover */
+        }
+
+        /* Custom Tooltip for Fast Status Display */
+        .status-tooltip {
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.1s;
+        }
+        .group:hover .status-tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- Navbar -->
+    <nav class="bg-indigo-900 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-layer-group text-2xl text-indigo-400"></i>
+                    <span class="font-bold text-xl tracking-tight">AI Market Intelligence</span>
+                </div>
+                <div class="text-xs font-medium bg-indigo-800 px-3 py-1 rounded-full border border-indigo-700">
+                    <i class="fa-solid fa-clock mr-1"></i> <span id="clock">Loading...</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Stock Ticker Section -->
+    <div class="bg-slate-900 text-slate-300 text-xs py-2 border-b border-slate-700 ticker-wrap">
+        <div class="ticker-content" id="stockTicker">
+            <!-- Stock items injected by JS -->
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+        <!-- Top Section: Split Layout (Table & News) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[600px] lg:h-[550px]">
+            
+            <!-- Left Column: AI Services Table (Compact) -->
+            <section class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex justify-between items-center shrink-0">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-list-ul text-indigo-600"></i> 주요 서비스 & 상태
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">서비스별 상태(Status) 및 요금제 확인</p>
+                    </div>
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="검색..." 
+                            class="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 w-40 bg-slate-50">
+                        <i class="fa-solid fa-search absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+                    </div>
+                </div>
+
+                <!-- Scrollable Table Container -->
+                <div class="overflow-auto custom-scrollbar flex-1">
+                    <table class="min-w-full divide-y divide-slate-200">
+                        <thead class="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase whitespace-nowrap">서비스 (상태)</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase whitespace-nowrap">강점</th>
+                                <th class="px-2 py-3 text-center text-xs font-bold text-slate-500 uppercase w-10">요금</th>
+                                <th class="px-2 py-3 text-center text-xs font-bold text-slate-500 uppercase w-10">이동</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-slate-200 text-sm" id="aiTableBody">
+                            <!-- Rows generated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Right Column: Real-time AI News Feed -->
+            <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-full overflow-hidden">
+                <div class="p-5 border-b border-slate-100 bg-gradient-to-r from-white to-slate-50 shrink-0">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-rss text-orange-500 animate-pulse"></i> Google News (AI)
+                        </h2>
+                        <span class="flex h-2 w-2 relative">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">구글 뉴스의 '인공지능' 키워드 실시간 피드입니다.</p>
+                </div>
+
+                <!-- Scrollable News Container -->
+                <div class="overflow-y-auto custom-scrollbar flex-1 p-4 space-y-4 bg-slate-50/50" id="newsFeed">
+                    <div class="text-center py-10 text-slate-400 text-sm">
+                        <i class="fa-solid fa-spinner fa-spin mb-2 text-xl"></i><br>최신 뉴스를 불러오는 중...
+                    </div>
+                </div>
+                
+                <div class="p-3 border-t border-slate-200 bg-white text-center shrink-0">
+                    <button onclick="fetchRealNews()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center justify-center gap-1 w-full">
+                        <i class="fa-solid fa-rotate"></i> 뉴스 새로고침 (Real-time)
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- Section 2: Ranking Table -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div class="mb-4 flex justify-between items-end">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">📊 종합 랭킹 지표</h2>
+                    <p class="text-slate-500 text-sm mt-1">5대 핵심 지표 기반 트래픽 및 영향력 분석</p>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-center text-sm">
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th class="px-4 py-3 text-xs font-bold text-slate-500 uppercase">순위</th>
+                            <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase">서비스명</th>
+                            <th class="px-4 py-3 text-xs font-bold text-indigo-600 uppercase cursor-pointer hover:underline" onclick="window.open('https://trends.google.com')">검색 트렌드</th>
+                            <th class="px-4 py-3 text-xs font-bold text-emerald-600 uppercase cursor-pointer hover:underline" onclick="window.open('https://reddit.com/r/ArtificialInteligence')">커뮤니티</th>
+                            <th class="px-4 py-3 text-xs font-bold text-slate-700 uppercase cursor-pointer hover:underline" onclick="window.open('https://github.com/trending')">기술 영향력</th>
+                            <th class="px-4 py-3 text-xs font-bold text-amber-600 uppercase cursor-pointer hover:underline" onclick="window.open('https://lmarena.ai')">모델 지능</th>
+                            <th class="px-4 py-3 text-xs font-bold text-rose-600 uppercase cursor-pointer hover:underline" onclick="window.open('https://apps.apple.com')">앱 순위</th>
+                            <th class="px-4 py-3 text-xs font-bold text-slate-800 uppercase bg-slate-100">종합 점수</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 bg-white" id="rankingTableBody">
+                         <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">1</td>
+                            <td class="py-3 text-left font-bold text-slate-900">ChatGPT</td>
+                            <td class="py-3 text-slate-600">100</td>
+                            <td class="py-3 text-slate-600">5.0M+</td>
+                            <td class="py-3 text-slate-600">High</td>
+                            <td class="py-3 text-slate-600">1330</td>
+                            <td class="py-3 text-slate-600">1위</td>
+                            <td class="py-3 font-black text-indigo-700 bg-slate-50">98.5</td>
+                        </tr>
+                         <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">2</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Claude 3.5</td>
+                            <td class="py-3 text-slate-600">65</td>
+                            <td class="py-3 text-slate-600">800k</td>
+                            <td class="py-3 text-slate-600">Mid</td>
+                            <td class="py-3 text-slate-600">1310</td>
+                            <td class="py-3 text-slate-600">5위</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">78.0</td>
+                        </tr>
+                         <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">3</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Gemini</td>
+                            <td class="py-3 text-slate-600">75</td>
+                            <td class="py-3 text-slate-600">1.5M</td>
+                            <td class="py-3 text-slate-600">High</td>
+                            <td class="py-3 text-slate-600">1280</td>
+                            <td class="py-3 text-slate-600">3위</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">76.5</td>
+                        </tr>
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">4</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Hugging Face</td>
+                            <td class="py-3 text-slate-600">20</td>
+                            <td class="py-3 text-slate-600">2.0M</td>
+                            <td class="py-3 text-slate-600 font-bold text-purple-600">Very High</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">65.0</td>
+                        </tr>
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">5</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Midjourney</td>
+                            <td class="py-3 text-slate-600">45</td>
+                            <td class="py-3 text-slate-600 font-bold text-emerald-600">20M</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">58.0</td>
+                        </tr>
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">6</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Cursor</td>
+                            <td class="py-3 text-slate-600">30</td>
+                            <td class="py-3 text-slate-600">300k</td>
+                            <td class="py-3 text-slate-600">High</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">52.5</td>
+                        </tr>
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">7</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Perplexity</td>
+                            <td class="py-3 text-slate-600">35</td>
+                            <td class="py-3 text-slate-600">400k</td>
+                            <td class="py-3 text-slate-400">Low</td>
+                            <td class="py-3 text-slate-600">1270</td>
+                            <td class="py-3 text-slate-600">8위</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">48.0</td>
+                        </tr>
+                         <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">8</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Genspark</td>
+                            <td class="py-3 text-slate-600">10</td>
+                            <td class="py-3 text-slate-600">50k</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">22.0</td>
+                        </tr>
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 font-bold text-slate-600">9</td>
+                            <td class="py-3 text-left font-bold text-slate-900">Grok</td>
+                            <td class="py-3 text-slate-600">15</td>
+                            <td class="py-3 text-slate-600">200k</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 text-slate-600">1250</td>
+                            <td class="py-3 text-slate-400">-</td>
+                            <td class="py-3 font-bold text-indigo-700 bg-slate-50">18.5</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 3: Visualization -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">📈 트래픽 시각화 (Data Visualization)</h2>
+                    <p class="text-slate-500 text-sm mt-1">접속일 기준 과거 데이터 추이 분석</p>
+                </div>
+                
+                <div class="flex flex-wrap gap-3 bg-slate-100 p-1.5 rounded-lg">
+                    <select id="periodSelect" class="bg-white border-0 text-slate-700 text-sm rounded-md focus:ring-2 focus:ring-indigo-500 py-2 px-3 shadow-sm">
+                        <option value="1m" selected>최근 1개월</option>
+                        <option value="3m">최근 3개월</option>
+                        <option value="6m">최근 6개월</option>
+                        <option value="1y">최근 1년</option>
+                    </select>
+                    <div class="flex bg-white rounded-md shadow-sm">
+                        <button onclick="changeChartType('bar')" class="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 border-r border-slate-200 first:rounded-l-md focus:bg-indigo-50 focus:text-indigo-700 transition-colors" id="btn-bar">
+                            <i class="fa-solid fa-chart-simple mr-1"></i> 순위
+                        </button>
+                        <button onclick="changeChartType('line')" class="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 last:rounded-r-md focus:bg-indigo-50 focus:text-indigo-700 transition-colors" id="btn-line">
+                            <i class="fa-solid fa-chart-line mr-1"></i> 추세
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="rankingChart"></canvas>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- Clock Logic ---
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleDateString() + ' ' + now.toLocaleTimeString();
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // --- 0. Stock Ticker Logic (Interactive) ---
+        const stocks = [
+            { name: "NVIDIA", symbol: "NVDA", price: "$148.50", change: "+2.5%", up: true },
+            { name: "Microsoft", symbol: "MSFT", price: "$425.10", change: "+0.8%", up: true },
+            { name: "Google", symbol: "GOOGL", price: "$175.30", change: "-0.4%", up: false },
+            { name: "Apple", symbol: "AAPL", price: "$220.80", change: "+1.2%", up: true },
+            { name: "Meta", symbol: "META", price: "$535.40", change: "+1.5%", up: true },
+            { name: "Tesla", symbol: "TSLA", price: "$245.60", change: "-1.1%", up: false },
+            { name: "Palantir", symbol: "PLTR", price: "$28.90", change: "+4.2%", up: true },
+            { name: "AMD", symbol: "AMD", price: "$165.20", change: "+1.8%", up: true },
+            { name: "Adobe", symbol: "ADBE", price: "$510.10", change: "-0.2%", up: false },
+            { name: "Amazon", symbol: "AMZN", price: "$195.70", change: "+0.5%", up: true }
+        ];
+        
+        const tickerContent = document.getElementById('stockTicker');
+        const displayStocks = [...stocks, ...stocks]; // Seamless loop
+        
+        tickerContent.innerHTML = displayStocks.map(stock => `
+            <a href="https://www.google.com/finance/quote/${stock.symbol}:NASDAQ" target="_blank" class="inline-flex items-center mx-6 hover:bg-slate-800 px-3 py-1 rounded transition-colors cursor-pointer no-underline group">
+                <span class="font-bold text-slate-200 mr-2 group-hover:text-white">${stock.name} (${stock.symbol})</span>
+                <span class="text-slate-400 mr-2 font-mono group-hover:text-slate-300">${stock.price}</span>
+                <span class="${stock.up ? 'text-green-400' : 'text-red-400'} flex items-center font-medium">
+                    <i class="fa-solid ${stock.up ? 'fa-caret-up' : 'fa-caret-down'} mr-1"></i>${stock.change}
+                </span>
+            </a>
+        `).join('');
+
+
+        // --- 1. Site List Data & Render (With Instant Tooltip) ---
+        const aiToolsData = [
+            { 
+                name: "ChatGPT", 
+                strength: "범용성, 추론(o1), 데이터 분석", 
+                url: "https://chat.openai.com", 
+                pricingUrl: "https://openai.com/chatgpt/pricing",
+                status: "operational", // operational, degraded, down
+                plans: [{ name: "Free", price: "$0" }, { name: "Plus", price: "$20/mo" }, { name: "Team", price: "$25/mo" }]
+            },
+            { 
+                name: "Claude 3.5", 
+                strength: "자연스러운 문장, 코딩(Artifacts)", 
+                url: "https://claude.ai", 
+                pricingUrl: "https://www.anthropic.com/pricing",
+                status: "operational",
+                plans: [{ name: "Free", price: "$0" }, { name: "Pro", price: "$20/mo" }, { name: "Team", price: "$25/mo" }]
+            },
+            { 
+                name: "Gemini", 
+                strength: "구글 생태계 연동, 멀티모달", 
+                url: "https://gemini.google.com", 
+                pricingUrl: "https://one.google.com/explore-plan/gemini-advanced",
+                status: "operational",
+                plans: [{ name: "Free", price: "$0" }, { name: "Advanced", price: "₩29,000/mo" }]
+            },
+            { 
+                name: "Cursor", 
+                strength: "AI 네이티브 코드 에디터", 
+                url: "https://cursor.sh", 
+                pricingUrl: "https://cursor.sh/pricing",
+                status: "degraded", // Simulating an issue
+                plans: [{ name: "Hobby", price: "$0" }, { name: "Pro", price: "$20/mo" }, { name: "Business", price: "$40/mo" }]
+            },
+            { 
+                name: "Grok", 
+                strength: "실시간 X(트위터) 데이터, 위트(Fun Mode)", 
+                url: "https://grok.x.ai", 
+                pricingUrl: "https://x.com/i/premium_sign_up",
+                status: "operational",
+                plans: [{ name: "Premium", price: "$8/mo" }, { name: "Premium+", price: "$16/mo" }]
+            },
+            { 
+                name: "Midjourney", 
+                strength: "예술적 이미지 생성 품질", 
+                url: "https://www.midjourney.com", 
+                pricingUrl: "https://docs.midjourney.com/docs/plans",
+                status: "operational",
+                plans: [{ name: "Basic", price: "$10/mo" }, { name: "Standard", price: "$30/mo" }, { name: "Pro", price: "$60/mo" }]
+            },
+            { 
+                name: "Perplexity", 
+                strength: "실시간 검색 및 출처 표시", 
+                url: "https://www.perplexity.ai", 
+                pricingUrl: "https://www.perplexity.ai/pro",
+                status: "operational",
+                plans: [{ name: "Free", price: "$0" }, { name: "Pro", price: "$20/mo" }]
+            },
+            { 
+                name: "Hugging Face", 
+                strength: "오픈소스 모델 허브", 
+                url: "https://huggingface.co", 
+                pricingUrl: "https://huggingface.co/pricing",
+                status: "operational",
+                plans: [{ name: "Hub", price: "Free" }, { name: "Pro", price: "$9/mo" }, { name: "Enterprise", price: "$20/mo" }]
+            },
+            { 
+                name: "DeepL", 
+                strength: "자연스러운 번역 품질", 
+                url: "https://www.deepl.com", 
+                pricingUrl: "https://www.deepl.com/pro-pricing",
+                status: "operational",
+                plans: [{ name: "Free", price: "$0" }, { name: "Starter", price: "$8.75/mo" }, { name: "Advanced", price: "$28.75/mo" }]
+            },
+            { 
+                name: "Genspark", 
+                strength: "AI 검색 및 위키 생성", 
+                url: "https://www.genspark.ai", 
+                pricingUrl: "https://www.genspark.ai",
+                status: "operational",
+                plans: [{ name: "Beta", price: "Free" }, { name: "Premium", price: "Soon" }]
+            },
+            { 
+                name: "Jasper", 
+                strength: "마케팅 카피라이팅 최적화", 
+                url: "https://www.jasper.ai", 
+                pricingUrl: "https://www.jasper.ai/pricing",
+                status: "operational",
+                plans: [{ name: "Creator", price: "$39/mo" }, { name: "Pro", price: "$59/mo" }]
+            }
+        ];
+
+        const tableBody = document.getElementById('aiTableBody');
+        
+        function getStatusBadgeHtml(status) {
+            let colorClass = 'bg-green-500';
+            let tooltipText = '정상 운영 중';
+            
+            if (status === 'degraded') {
+                colorClass = 'bg-orange-500 animate-pulse';
+                tooltipText = '일부 기능 지연';
+            } else if (status === 'down') {
+                colorClass = 'bg-red-500';
+                tooltipText = '서비스 장애';
+            }
+
+            // Custom HTML structure for instant tooltip using group-hover
+            // Fixed: Tooltip alignment left-0 to prevent clipping
+            return `
+                <div class="relative group flex items-center mr-2">
+                    <span class="h-2 w-2 rounded-full ${colorClass} cursor-help"></span>
+                    <span class="status-tooltip absolute bottom-full left-0 mb-2 px-2 py-1 text-[10px] font-medium text-white bg-slate-800 rounded shadow-lg whitespace-nowrap z-50">
+                        ${tooltipText}
+                        <svg class="absolute text-slate-800 h-2 w-4 left-0 top-full" x="0px" y="0px" viewBox="0 0 255 255" xml:space="preserve"><polygon class="fill-current" points="0,0 127.5,127.5 255,0"/></svg>
+                    </span>
+                </div>
+            `;
+        }
+
+        function toggleAgentRow(index) {
+            const agentRow = document.getElementById(`agent-row-${index}`);
+            const icon = document.getElementById(`icon-${index}`);
+            if (agentRow.classList.contains('hidden')) {
+                agentRow.classList.remove('hidden');
+                icon.classList.add('rotate-180');
+            } else {
+                agentRow.classList.add('hidden');
+                icon.classList.remove('rotate-180');
+            }
+        }
+
+        function renderTable(data) {
+            tableBody.innerHTML = '';
+            data.forEach((site, index) => {
+                const mainRow = document.createElement('tr');
+                mainRow.className = "hover:bg-slate-50 transition-colors border-b border-slate-100";
+                mainRow.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap font-bold text-slate-900 flex items-center">
+                        ${getStatusBadgeHtml(site.status)} ${site.name}
+                    </td>
+                    <td class="px-4 py-3 text-slate-600 truncate max-w-[150px]" title="${site.strength}">${site.strength}</td>
+                    <td class="px-2 py-3 text-center">
+                        <button onclick="toggleAgentRow(${index})" class="text-slate-400 hover:text-indigo-600 focus:outline-none">
+                            <i id="icon-${index}" class="fa-solid fa-chevron-down transition-transform duration-300 text-xs"></i>
+                        </button>
+                    </td>
+                    <td class="px-2 py-3 text-center">
+                        <a href="${site.url}" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                        </a>
+                    </td>
+                `;
+                
+                const agentRow = document.createElement('tr');
+                agentRow.id = `agent-row-${index}`;
+                agentRow.className = "hidden bg-slate-50 border-b border-slate-200 shadow-inner";
+                
+                const planTags = site.plans.map(plan => 
+                    `<button onclick="window.open('${site.pricingUrl}', '_blank')" class="inline-flex items-center px-2 py-1 rounded text-[10px] font-medium bg-white border border-slate-200 text-slate-700 mr-2 mb-1 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors shadow-sm">
+                        <span class="font-bold mr-1.5 text-indigo-500">${plan.name}</span> ${plan.price}
+                    </button>`
+                ).join('');
+
+                agentRow.innerHTML = `
+                    <td colspan="4" class="px-4 py-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mr-1"><i class="fa-solid fa-tag mr-1"></i>Plans:</span>
+                            ${planTags}
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(mainRow);
+                tableBody.appendChild(agentRow);
+            });
+        }
+        renderTable(aiToolsData);
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = aiToolsData.filter(site => site.name.toLowerCase().includes(term) || site.strength.toLowerCase().includes(term));
+            renderTable(filtered);
+        });
+        window.toggleAgentRow = toggleAgentRow;
+
+        // --- 2. REAL-TIME NEWS LOGIC (FETCHING GOOGLE NEWS) ---
+        const newsFeed = document.getElementById('newsFeed');
+        
+        function timeAgo(dateString) {
+            const date = new Date(dateString);
+            const now = new Date();
+            const seconds = Math.floor((now - date) / 1000);
+            
+            let interval = seconds / 31536000;
+            if (interval > 1) return Math.floor(interval) + "년 전";
+            interval = seconds / 2592000;
+            if (interval > 1) return Math.floor(interval) + "개월 전";
+            interval = seconds / 86400;
+            if (interval > 1) return Math.floor(interval) + "일 전";
+            interval = seconds / 3600;
+            if (interval > 1) return Math.floor(interval) + "시간 전";
+            interval = seconds / 60;
+            if (interval > 1) return Math.floor(interval) + "분 전";
+            return "방금 전";
+        }
+
+        async function fetchRealNews() {
+            // Show Loading
+            newsFeed.innerHTML = '<div class="text-center py-10 text-slate-400 text-sm"><i class="fa-solid fa-spinner fa-spin mb-2 text-xl"></i><br>Google AI 뉴스를 불러오는 중...</div>';
+            
+            try {
+                // Using rss2json to bypass CORS and get JSON from Google News RSS
+                // Query: Artificial Intelligence, Language: Korean
+                const rssUrl = 'https://news.google.com/rss/search?q=%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5&hl=ko&gl=KR&ceid=KR:ko';
+                const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+                
+                const response = await fetch(apiUrl);
+                const data = await response.json();
+                
+                if(data.status === 'ok' && data.items.length > 0) {
+                    newsFeed.innerHTML = ''; // Clear loading
+                    
+                    // Sort by date descending (Newest first)
+                    data.items.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
+
+                    data.items.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = "news-item bg-white p-4 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer mb-3";
+                        div.onclick = () => window.open(item.link, '_blank');
+                        
+                        // Simple logic to extract Source name from title if Google News format (Title - Source)
+                        let title = item.title;
+                        let source = item.author || "Google News";
+                        if(title.includes(" - ")) {
+                            const parts = title.lastIndexOf(" - ");
+                            source = title.substring(parts + 3);
+                            title = title.substring(0, parts);
+                        }
+
+                        div.innerHTML = `
+                            <div class="flex justify-between items-start mb-1">
+                                <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border bg-blue-50 text-blue-600 border-blue-100">News</span>
+                                <span class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-regular fa-clock"></i> ${timeAgo(item.pubDate)}</span>
+                            </div>
+                            <h3 class="text-sm font-bold text-slate-800 leading-tight mb-1.5 hover:text-indigo-600 transition-colors">${title}</h3>
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs text-slate-500 font-medium truncate max-w-[150px]"><i class="fa-solid fa-newspaper mr-1"></i>${source}</span>
+                                <i class="fa-solid fa-chevron-right text-[10px] text-slate-300"></i>
+                            </div>
+                        `;
+                        newsFeed.appendChild(div);
+                    });
+                } else {
+                    newsFeed.innerHTML = '<div class="text-center py-10 text-red-400 text-sm">뉴스를 불러올 수 없습니다.</div>';
+                }
+            } catch (error) {
+                console.error("Error fetching news:", error);
+                newsFeed.innerHTML = '<div class="text-center py-10 text-red-400 text-sm">뉴스 로딩 중 오류가 발생했습니다.<br>나중에 다시 시도해주세요.</div>';
+            }
+        }
+        
+        // Initial Fetch
+        fetchRealNews();
+        window.fetchRealNews = fetchRealNews;
+
+
+        // --- 3. Chart Logic ---
+         function generateMonthLabels(count) {
+            const labels = [];
+            const today = new Date();
+            for (let i = count - 1; i >= 0; i--) {
+                const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+                const monthName = d.toLocaleString('en-US', { month: 'short' });
+                labels.push(monthName); 
+            }
+            return labels;
+        }
+        function generateWeekLabels() { return ["Week-3", "Week-2", "Last Week", "This Week"]; }
+
+        const labels1y = generateMonthLabels(12);
+        const labels6m = generateMonthLabels(6);
+        const labels3m = generateMonthLabels(3);
+        const labels1m = generateWeekLabels();
+
+        const fullYearData = {
+            ChatGPT: [95, 96, 98, 99, 100, 98, 99, 100, 100, 98, 99, 98.5],
+            Claude: [40, 45, 50, 55, 60, 65, 70, 72, 75, 77, 78, 78],
+            Gemini: [70, 72, 74, 75, 76, 77, 78, 77, 76, 76, 76, 76.5],
+            HuggingFace: [60, 61, 62, 63, 64, 65, 65, 66, 65, 65, 65, 65],
+            Midjourney: [62, 60, 59, 58, 58, 58, 58, 57, 58, 59, 58, 58],
+            Cursor: [10, 15, 20, 25, 30, 35, 40, 45, 48, 50, 52, 52.5],
+            Perplexity: [30, 32, 35, 38, 40, 42, 44, 45, 46, 47, 48, 48],
+            Genspark: [0, 0, 2, 5, 8, 12, 15, 18, 20, 21, 22, 22],
+            Grok: [0, 0, 0, 0, 5, 8, 10, 12, 14, 16, 18, 19] // Added Grok data
+        };
+        const weeklyData = {
+             ChatGPT: [98, 99, 99, 98.5], Claude: [75, 76, 77, 78], Gemini: [76, 75, 76, 76.5],
+             HuggingFace: [64, 65, 65, 65], Midjourney: [58, 58, 59, 58], Cursor: [50, 51, 52, 52.5],
+             Perplexity: [47, 48, 48, 48], Genspark: [20, 21, 22, 22], Grok: [16, 17, 18, 19]
+        };
+
+        const chartData = {
+            labels: { '1m': labels1m, '3m': labels3m, '6m': labels6m, '1y': labels1y },
+            datasets: {
+                ChatGPT: { '1m': weeklyData.ChatGPT, '3m': fullYearData.ChatGPT.slice(-3), '6m': fullYearData.ChatGPT.slice(-6), '1y': fullYearData.ChatGPT, color: '#10a37f' },
+                Claude: { '1m': weeklyData.Claude, '3m': fullYearData.Claude.slice(-3), '6m': fullYearData.Claude.slice(-6), '1y': fullYearData.Claude, color: '#d97757' },
+                Gemini: { '1m': weeklyData.Gemini, '3m': fullYearData.Gemini.slice(-3), '6m': fullYearData.Gemini.slice(-6), '1y': fullYearData.Gemini, color: '#4285f4' },
+                HuggingFace: { '1m': weeklyData.HuggingFace, '3m': fullYearData.HuggingFace.slice(-3), '6m': fullYearData.HuggingFace.slice(-6), '1y': fullYearData.HuggingFace, color: '#FFD21E' },
+                Midjourney: { '1m': weeklyData.Midjourney, '3m': fullYearData.Midjourney.slice(-3), '6m': fullYearData.Midjourney.slice(-6), '1y': fullYearData.Midjourney, color: '#1f2937' },
+                Cursor: { '1m': weeklyData.Cursor, '3m': fullYearData.Cursor.slice(-3), '6m': fullYearData.Cursor.slice(-6), '1y': fullYearData.Cursor, color: '#9333ea' },
+                Perplexity: { '1m': weeklyData.Perplexity, '3m': fullYearData.Perplexity.slice(-3), '6m': fullYearData.Perplexity.slice(-6), '1y': fullYearData.Perplexity, color: '#334155' },
+                Genspark: { '1m': weeklyData.Genspark, '3m': fullYearData.Genspark.slice(-3), '6m': fullYearData.Genspark.slice(-6), '1y': fullYearData.Genspark, color: '#f59e0b' },
+                Grok: { '1m': weeklyData.Grok, '3m': fullYearData.Grok.slice(-3), '6m': fullYearData.Grok.slice(-6), '1y': fullYearData.Grok, color: '#000000' }
+            }
+        };
+
+        let currentChart = null, currentType = 'bar', currentPeriod = '1m'; 
+        const ctx = document.getElementById('rankingChart').getContext('2d');
+        const periodSelect = document.getElementById('periodSelect');
+
+        function getChartConfig(type, period) {
+            const labels = chartData.labels[period];
+            const sites = Object.keys(chartData.datasets);
+            const datasets = sites.map(site => ({
+                label: site,
+                data: chartData.datasets[site][period],
+                borderColor: chartData.datasets[site].color,
+                backgroundColor: chartData.datasets[site].color + '33',
+                borderWidth: type === 'line' ? 2 : 0,
+                tension: 0.3,
+                fill: type === 'line',
+                pointRadius: type === 'line' ? 4 : 0
+            }));
+
+            return {
+                type: type,
+                data: { labels: labels, datasets: datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'bottom', labels: { font: { family: 'Pretendard' } } } },
+                    scales: { y: { beginAtZero: true, max: 110, grid: { borderDash: [2, 4], color: '#e2e8f0' } }, x: { grid: { display: false } } }
+                }
+            };
+        }
+
+        function updateChart() {
+            if (currentChart) currentChart.destroy();
+            currentChart = new Chart(ctx, getChartConfig(currentType, currentPeriod));
+            ['bar', 'line'].forEach(t => {
+                const btn = document.getElementById(`btn-${t}`);
+                if (t === currentType) {
+                    btn.classList.add('bg-indigo-50', 'text-indigo-700', 'font-bold');
+                    btn.classList.remove('text-slate-700');
+                } else {
+                    btn.classList.remove('bg-indigo-50', 'text-indigo-700', 'font-bold');
+                    btn.classList.add('text-slate-700');
+                }
+            });
+        }
+
+        window.changeChartType = (type) => { currentType = type; updateChart(); };
+        periodSelect.addEventListener('change', (e) => { currentPeriod = e.target.value; updateChart(); });
+        updateChart();
+    </script>
+</body>
+</html>
